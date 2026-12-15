@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { editions, getWinner, getMainSection, getPlayerByNickname } from "@/lib/data";
+import { editions, getWinner, getMainSection, getPlayerByNickname, EDITIONS_MIN_YEAR, EDITIONS_MAX_YEAR } from "@/lib/data";
 import { getCountryFlag } from "@/lib/countryFlags";
 import { getLiveEditionStandings, getSupabaseSeasonStats, type LiveEditionStandings } from "@/lib/liveBokslut";
 import { roundNumbers } from "@/lib/betzExpz";
@@ -133,6 +133,12 @@ export default async function HistorikPage() {
 
   const sorted = [...editions].sort((a, b) => b.year - a.year);
 
+  // Ingressens "Alla N upplagor, 2004–ÅÅÅÅ" räknar in avslutade Supabase-år
+  // (David 2026-12-15: ska stå "Alla 23 upplagor 2004–2026" efter TDG 2026).
+  // Den pågående/kommande säsongen räknas inte förrän den stängts via Bokslut.
+  const totalEditions = editions.length + closedSupabaseYears.length;
+  const latestClosedYear = Math.max(EDITIONS_MAX_YEAR, ...closedSupabaseYears);
+
   // Sorterad lista över de unika länderna (inte bara antalet) - David bad
   // 2026-09-22 om att flaggorna för samtliga listas i "Länder spelade
   // i"-rutan, inte bara siffran.
@@ -174,7 +180,7 @@ export default async function HistorikPage() {
       <div>
         <h1 className="text-2xl font-bold text-stone-900">Historik</h1>
         <p className="mt-1 text-stone-500">
-          Alla {editions.length} upplagor av Tour De Golf, 2004–2025 – rond för rond. Klicka
+          Alla {totalEditions} upplagor av Tour De Golf, {EDITIONS_MIN_YEAR}–{latestClosedYear} – rond för rond. Klicka
           på ett år för fullständigt rondresultat och tabell.
         </p>
       </div>
