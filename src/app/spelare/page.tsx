@@ -1,9 +1,30 @@
 import Image from "next/image";
 import Link from "next/link";
-import { getPlayerWinYears, getRankedPlayers, playerInitials } from "@/lib/data";
+import { getRankedPlayers, playerInitials } from "@/lib/data";
+import { getSupabaseSeasonStats } from "@/lib/liveBokslut";
 
-export default function SpelarePage() {
-  const ranked = getRankedPlayers();
+// Renderas per request (som spelarprofilerna, Historik och Hem) så att ett år
+// som stängs via "Bokslut <år>" på Betz & Expz direkt räknas in här.
+export const dynamic = "force-dynamic";
+
+export default async function SpelarePage() {
+  // Avslutade Supabase-år (TDG 2026 och framåt) räknas in i segrar, upplagor
+  // och snittplacering - samma urval som spelarprofilens siffrutor: bara
+  // stängda år, och bara spelare som deltog och har en placering. David
+  // 2026-12-15: Martin Werners seger 2026 syntes inte i listan.
+  const supabaseSeasonStats = await getSupabaseSeasonStats();
+  const closedSeasons = supabaseSeasonStats
+    .filter((s) => s.status === "closed")
+    .map((s) => ({
+      year: s.year,
+      placeringByPlayer: Object.fromEntries(
+        Object.entries(s.players).map(([id, stats]) => [
+          id,
+          stats.participated ? stats.placering : null,
+        ])
+      ),
+    }));
+  const ranked = getRankedPlayers(closedSeasons);
 
   return (
     <div className="flex flex-col gap-6">
@@ -16,8 +37,7 @@ export default function SpelarePage() {
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {ranked.map(({ player, segrar, upplagor }, i) => {
-          const winYears = getPlayerWinYears(player.id);
+        {ranked.map(({ player, segrar, upplagor, winYears }, i) => {
           const nicks = player.nicknames;
           return (
             <Link
@@ -52,7 +72,7 @@ export default function SpelarePage() {
               <p className="mt-3 text-sm text-stone-600">{upplagor} upplagor</p>
               {segrar > 0 && (
                 <p className="mt-1 text-sm font-medium text-stone-900">
-                  🏆 {segrar} segrar
+                  🏆 {segrar} {segrar === 1 ? "seger" : "segrar"}
                   <span className="font-normal text-stone-500"> ({winYears.join(", ")})</span>
                 </p>
               )}

@@ -196,19 +196,57 @@ export function getPlayerAveragePlacering(playerId: string): number | null {
   return sum / history.length;
 }
 
+// Ett avslutat år utöver de statiska editions.json-åren (i praktiken en
+// stängd Supabase-säsong, TDG 2026 och framåt - se getSupabaseSeasonStats i
+// liveBokslut.ts). Placering per spelar-id, null/saknas = deltog inte eller
+// saknar registrerad rond. Hålls som en enkel typ här så att data.ts inte
+// behöver importera liveBokslut.ts (som i sin tur importerar data.ts).
+export type ExtraClosedSeason = {
+  year: number;
+  placeringByPlayer: Record<string, number | null | undefined>;
+};
+
 // Spelare rankade: flest segrar överst, vid lika segrar rankas flest spelade
 // upplagor högre, och vid fortsatt lika avgör bästa (lägsta) genomsnittliga
 // placering över spelarens historik. Om även det är exakt lika sorteras
 // alfabetiskt som absolut sista utväg.
-export function getRankedPlayers(): { player: Player; segrar: number; upplagor: number }[] {
-  const segrar = new Map(getSegerrekord().map((s) => [s.player.id, s.segrar]));
+//
+// extraSeasons (David 2026-12-15): avslutade år som inte finns i
+// editions.json räknas in i segrar, segerår, upplagor och snittplacering, så
+// att Spelare-listan stämmer med spelarprofilernas siffrutor efter Bokslut.
+// År som redan finns i editions.json ignoreras för att inte räknas dubbelt.
+export function getRankedPlayers(extraSeasons: ExtraClosedSeason[] = []): {
+  player: Player;
+  segrar: number;
+  upplagor: number;
+  winYears: number[];
+}[] {
+  const staticYears = new Set(editions.map((e) => e.year));
+  const extra = extraSeasons
+    .filter((s) => !staticYears.has(s.year))
+    .sort((a, b) => a.year - b.year);
   return players
-    .map((player) => ({
-      player,
-      segrar: segrar.get(player.id) ?? 0,
-      upplagor: getPlayerHistory(player.id).length,
-      avgPlacering: getPlayerAveragePlacering(player.id),
-    }))
+    .map((player) => {
+      const history = getPlayerHistory(player.id);
+      const extraPlacings = extra
+        .map((s) => ({ year: s.year, placering: s.placeringByPlayer[player.id] }))
+        .filter((s): s is { year: number; placering: number } => s.placering != null);
+      const placings = [
+        ...history.map((h) => ({ year: h.year, placering: h.standing.placering })),
+        ...extraPlacings,
+      ];
+      const winYears = placings.filter((p) => p.placering === 1).map((p) => p.year);
+      const avgPlacering = placings.length
+        ? placings.reduce((sum, p) => sum + p.placering, 0) / placings.length
+        : null;
+      return {
+        player,
+        segrar: winYears.length,
+        upplagor: placings.length,
+        winYears,
+        avgPlacering,
+      };
+    })
     .sort((a, b) => {
       if (b.segrar !== a.segrar) return b.segrar - a.segrar;
       if (b.upplagor !== a.upplagor) return b.upplagor - a.upplagor;
